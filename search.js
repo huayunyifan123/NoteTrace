@@ -55,7 +55,13 @@
     const n = rows.length;
     const avg = rows.reduce((sum,r)=>sum+r.length,0)/n || 1;
     return function search(query, k=3, boost=1.6) {
-      const q = [...new Set(tokens(query))], hits = [];
+      const exact = new Set(tokens(query)), q = new Set(exact), hits = [];
+      // Expand only complete phrases. Retain the original query and discount aliases.
+      for (const group of [["硬盘","磁盘"],["临界点","边界值"]]) {
+        if (group.some(term => query.includes(term))) {
+          for (const term of group) for (const token of tokens(term)) q.add(token);
+        }
+      }
       for (const row of rows) {
         let score = 0;
         const matched = [];
@@ -66,7 +72,7 @@
           const d = df.get(t);
           const idf = Math.log(1+(n-d+0.5)/(d+0.5));
           const bm25 = idf * f * 2.5 / (f+1.5*(0.25+0.75*row.length/avg));
-          score += bm25*(row.headings.has(t) ? boost : 1);
+          score += (exact.has(t) ? 1 : 0.5)*bm25*(row.headings.has(t) ? boost : 1);
         }
         if (score>0) hits.push({...row.c, score, matched});
       }

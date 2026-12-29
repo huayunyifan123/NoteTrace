@@ -19,3 +19,17 @@ test("boost can change rank",()=>{
   assert.equal(find("回滚",1,1)[0].start,1);
   assert.equal(find("回滚")[0].start,3);
 });
+test("disk synonyms in both directions",()=>{
+  assert.equal(build(split("x","磁盘损坏"))("硬盘坏了")[0]?.body,"磁盘损坏");
+  assert.equal(build(split("x","硬盘容量"))("磁盘")[0]?.body,"硬盘容量");
+});
+test("preserve exact matches and avoid duplicate credit",()=>{
+  const find=build(split("x","硬盘容量\n\n磁盘容量"));
+  assert.equal(find("硬盘")[0].body,"硬盘容量");
+  assert.deepEqual(find("硬盘 磁盘"),find("硬盘 磁盘 硬盘"));
+});
+test("boundary phrase only, not a partial match",()=>{
+  const find=build(split("x","边界值测试"));
+  assert.equal(find("临界点怎么挑").length,1);
+  assert.equal(find("临界温度").length,0);
+});

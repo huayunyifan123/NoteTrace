@@ -31,6 +31,17 @@ def tokens(s):
             yield from (word[i:i+2] for i in range(len(word)-1))
 
 
+def query_weights(query):
+    """Retain exact terms and add lower-weight terms for complete aliases."""
+    weights = dict.fromkeys(tokens(query), 1.0)
+    for group in (("硬盘", "磁盘"), ("临界点", "边界值")):
+        if any(term in query for term in group):
+            for term in group:
+                for token in tokens(term):
+                    weights.setdefault(token, 0.5)
+    return weights
+
+
 def vectors(texts):
     if EMBED:
         rows = sorted(model("embeddings", {"model":EMBED,"input":texts})["data"],
@@ -91,7 +102,8 @@ def chunks(name, raw):
 def rank(rows,query):
     if not rows:
         return []
-    q=set(tokens(query))
+    weights=query_weights(query)
+    q=set(weights)
     vec=vectors([query])[0]
     freq=[Counter(tokens(r[1]+" "+r[2])) for r in rows]
     df=Counter(k for f in freq for k in q.intersection(f))
@@ -100,7 +112,7 @@ def rank(rows,query):
     bm,cos=[],[]
     for f,row in zip(freq,rows):
         v=json.loads(row[3])
-        bm.append(sum(math.log(1+(len(rows)-df[t]+.5)/(df[t]+.5))*f[t]*2.5/
+        bm.append(sum(weights[t]*math.log(1+(len(rows)-df[t]+.5)/(df[t]+.5))*f[t]*2.5/
                       (f[t]+1.5*(.25+.75*sum(f.values())/avg)) for t in q.intersection(f)))
         cos.append(sum(x*v.get(k,0) for k,x in vec.items())/(norm(vec)*norm(v)))
     scores=Counter()

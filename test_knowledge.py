@@ -67,6 +67,20 @@ class KnowledgeTests(unittest.TestCase):
             self.assertEqual(self.send("ask",q="如何恢复")["turns"][-1][1],"恢复 [1]")
             self.assertEqual(len(m.call_args.args[1]["messages"]),4)
 
+    def test_alias_weights(self):
+        self.assertEqual(k.query_weights("硬盘"), {"硬盘":1, "磁盘":0.5})
+        self.assertEqual(k.query_weights("磁盘 硬盘 磁盘"), {"硬盘":1, "磁盘":1})
+        self.assertNotIn("边界", k.query_weights("临界温度"))
+
+    def test_bm25_without_vector_matches(self):
+        rows = [("a", "L1", "磁盘", "{}"), ("b", "L2", "硬盘", "{}")]
+        for term in ("硬盘", "磁盘"):
+            hits = k.rank(rows, term)
+            self.assertEqual(hits[0]["text"], term)
+            self.assertAlmostEqual(hits[0]["bm25"], 2*hits[1]["bm25"], delta=0.002)
+        rows = [("a", "L1", "边界值测试", "{}")]
+        self.assertTrue(k.rank(rows, "临界点怎么挑"))
+
     def test_origin(self):
         self.assertFalse(k.allowed({"host":"example.com"}))
 
