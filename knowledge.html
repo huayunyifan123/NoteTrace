@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoteTrace · 知识库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#163942;font:16px/1.65 system-ui}main{margin:auto;max-width:1100px;padding:28px 4%}header,form,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}header{padding-bottom:20px;border-bottom:1px solid #c9d5d0}b{font: bold 26px Georgia;color:#146356}section{display:grid;grid-template-columns:260px minmax(0,1fr);gap:4%;margin:24px 0}aside,article{background:white;border-radius:14px;padding:20px;border:1px solid #dce6e1;align-self:start;overflow-wrap:anywhere}article{margin:16px 0}button,input{font:inherit;border-radius:9px;padding:10px;border:1px solid #c9d5d0;background:white;color:#16594e;min-width:0}button{cursor:pointer}button:disabled{opacity:.45}.green{background:#136657;color:white;padding:11px 18px;border:0}small,summary{color:#456763;font-size:14px}summary{cursor:pointer}h1,h3{margin:0 0 10px}p{white-space:pre-wrap}input{flex:1}.row{padding:12px 0;border-top:1px solid #e2ebe6}.row button{font-size:13px;flex:none}#msg{color:#9a4b16}form{position:sticky;bottom:0;padding:14px 0;background:#f5f6f2}details{background:#f3f7f5;margin:8px 0;padding:10px;border-radius:8px}@media(max-width:740px){section{display:block}aside{margin-bottom:22px}header{flex-wrap:wrap}}
+</style>
+<main><header><b>NoteTrace</b><small id="mode"></small></header>
+<section><aside><h3>我的资料</h3><input hidden id="file" type="file" accept=".txt,.md,.pdf,.docx" multiple><button id="add" class="green">＋ 导入文档</button>
+<p><small>PDF · DOCX · TXT · MD<br>每份最多 8 MB。同名替换。资料变更会清空对话。</small></p><div id="docs"></div></aside>
+<div><div class="row"><h1>知识库问答</h1><button id="clear">清空对话</button></div><small id="privacy"></small><div id="chat"></div>
+<form><input id="q" required maxlength="500" aria-label="问题" placeholder="输入问题，按回车查找依据"><button class="green">提问</button></form><div id="msg" role="status"></div></div></section></main>
+<script>
+const $=id=>document.getElementById(id);
+function add(el,tag,text){let n=document.createElement(tag);n.textContent=text;el.append(n);return n}
+function render(s){
+ $('mode').textContent=(s.model||'本地摘录')+'  /  '+(s.embed||'本地字频向量')+' + BM25';
+ $('privacy').textContent=(s.embed?'导入的正文与检索词将发送至配置的向量服务。':'')+(s.model?'提问、近期对话和命中片段将发往配置的模型，请核对引用。':'当前仅显示原文摘录，未启用生成式回答。');
+ $('docs').replaceChildren();$('chat').replaceChildren();
+ for(let [name,count] of s.files){
+ let row=add($('docs'),'div','');row.className='row';add(row,'small',name+' · '+count+' 段');
+ add(row,'button','移除').onclick=()=>confirm('移除 '+name+' 并清空对话？')&&run({op:'remove',name})}
+ if(!s.turns.length)add($('chat'),'p',s.files.length?'试着问一个与资料相关的问题。展开引用可核对原文。':'先导入一份文档。可以用仓库里的 course.md 试问“磁盘损坏怎么办？”');
+ for(let [q,a,refs] of s.turns){
+ let card=add($('chat'),'article','');add(card,'strong',q);add(card,'p',a);
+ refs.forEach((h,i)=>{let d=add(card,'details','');add(d,'summary','['+(i+1)+'] '+h.file+' · '+h.loc);add(d,'p',h.text);add(d,'small','BM25 '+h.bm25+'  /  余弦 '+h.cos)})}
+}
+async function run(data){
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);$('msg').textContent='正在处理…';
+ try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!r.ok)throw Error('请求失败，请使用 http://127.0.0.1:8765');
+ let s=await r.json();if(s.error)throw Error(s.error);render(s);$('msg').textContent='';
+ if(data.op==='ask'){$('q').value='';window.scrollTo(0,document.body.scrollHeight)}return true
+ }catch(e){$('msg').textContent=e.message;return false}finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+$('add').onclick=()=>$('file').click();
+$('file').onchange=async e=>{let files=[...e.target.files];e.target.value='';
+ if(!files.length||!confirm('导入将替换同名资料并清空当前对话。继续吗？'))return;
+ for(let f of files){if(f.size>8000000){$('msg').textContent='文件过大：'+f.name;break}
+ let buf=new Uint8Array(await f.arrayBuffer()),str='';for(let i=0;i<buf.length;i+=8192)str+=String.fromCharCode(...buf.subarray(i,i+8192));
+ if(!await run({op:'upload',name:f.name,raw:btoa(str)}))break}}
+$('clear').onclick=()=>confirm('清空所有对话？')&&run({op:'clear'});
+document.querySelector('form').onsubmit=e=>{e.preventDefault();run({op:'ask',q:$('q').value})};run({op:'state'})
+</script></html>

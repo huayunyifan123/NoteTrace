@@ -1,4 +1,39 @@
-# NoteTrace · 中文笔记溯源
+# NoteTrace · 本地知识库与可选 AI 问答
+
+保留原有离线网页。新版在本机导入 PDF、DOCX、Markdown 和 TXT，使用 SQLite 保存文档与对话，支持混合检索、原文定位、连续追问和可选的 OpenAI 兼容模型。默认无需密钥，仅返回检索摘录，不生成回答。
+
+## 启动知识库
+
+使用 Python 3.10+，在仓库根目录运行（建议使用独立虚拟环境）。
+
+    python -m pip install -r requirements.txt
+    python -m uvicorn knowledge:create_app --factory --host 127.0.0.1 --port 8765
+
+打开 http://127.0.0.1:8765 ，导入 course.md，输入“磁盘损坏怎么办？”，再问“它需要哪些备份？”。展开来源查看位置、BM25 分数与余弦相似度。请使用上述地址，服务会检查来源与端口。也可用 python knowledge.py 启动标准库服务器，使用相同页面和处理逻辑。此方式只处理 TXT / MD 时无须安装依赖。
+
+## 开启生成式回答
+
+在启动前设置环境变量并重启。以 Windows PowerShell 为例，将占位内容换成服务商提供的实际地址与模型名。NT_BASE 应为接口前缀，程序会追加 /chat/completions 或 /embeddings。
+
+    $env:NT_BASE="https://api.deepseek.com"
+    $env:NT_MODEL="替换为账号可用的对话模型名"
+    $env:NT_KEY=[System.Net.NetworkCredential]::new("",(Read-Host "API key" -AsSecureString)).Password
+    python knowledge.py
+
+仅使用可信服务，密钥不要写进仓库。也支持使用 http://127.0.0.1:端口/v1 的本地兼容服务。NT_MODEL 留空关闭生成。配置模型后会发送问题、最近三轮对话和最多四段原文，可能产生费用。回答中的引用由模型生成，请对照原文核查。
+
+向量通道默认为本地字符词频余弦相似度，含少量同义词替换。若同一服务支持 embeddings，可额外设置 NT_EMBED 为向量模型名；此时导入的全部文本片段和检索词会发送至该服务。更改向量配置后需要重新导入原文件。两路分别取最多 20 条候选，用 RRF（k=60）合并。追问通过问题前缀匹配补入上一问。未命中时跳过生成。
+
+## 数据和限制
+
+- 单人本机使用，无账号隔离，请勿暴露到公网。默认保存在用户目录下的 .notetrace/notes.sqlite，明文存储。可设置 NOTETRACE_HOME 指定仓库外的目录。
+- 每份最多 8 MB，PDF 最多 200 页，单份最多 2000 个片段。支持可提取文字的 PDF 和 DOCX 正文、表格。旧版 DOC 请先转存。无 OCR，请只导入可信文档。
+- 按页、段落或文本行切分，长文本按 600 字符窗口切分，重叠 80 字符。按文件名替换，资料变更会清空历史。界面展示最近 20 轮。全库扫描适合小型笔记集。
+- 运行 python test_knowledge.py 验证解析和检索等逻辑，模型测试使用模拟响应，不消耗额度。初版与本次升级均使用 AI 辅助开发。
+
+---
+
+## 原版 · 纯浏览器笔记溯源
 
 在浏览器中检索本地 Markdown / TXT 笔记，把原文、章节和行号一起带入提问。适合在复习时核对知识点出处。无需 API Key，不调用模型，不上传文件。
 
@@ -38,3 +73,4 @@
 从 [第一次修改](CONTRIBUTING.md) 开始。欢迎补充可复现的失败查询、测试或修复。提交时请附变更前后的输出，并说明是否使用 AI 辅助。初版使用 AI 辅助生成代码、样例和测试。
 
 MIT License，见 LICENSE。
+
