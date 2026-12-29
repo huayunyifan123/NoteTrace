@@ -1,0 +1,59 @@
+name: FastAPI and Qwen integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [knowledge.py, requirements.txt, .github/workflows/integration.yml]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NT_MODEL: qwen2.5:1.5b
+      NT_BASE: http://127.0.0.1:11434/v1
+      NOTETRACE_HOME: /tmp/notetrace-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install and run unit tests
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/python test_knowledge.py
+      - name: Run FastAPI and real Qwen
+        run: |
+          .venv/bin/python -m uvicorn knowledge:create_app --factory --port 8765 &
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8765/ -o /tmp/page
+          grep -q NoteTrace /tmp/page
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8765/api)" = 403
+          docker run -d --name inference -p 127.0.0.1:11434:11434 ollama/ollama:latest
+          curl --retry 15 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:11434/api/version
+          docker exec inference ollama pull "$NT_MODEL" 2>/tmp/pull.log || (tail -c 600 /tmp/pull.log; exit 1)
+          docker exec inference ollama list
+          .venv/bin/python - <<'PY'
+          import urllib.request as u, json, base64, os
+          url='http://127.0.0.1:8765'
+          def post(**data):
+              req=u.Request(url+'/api',json.dumps(data).encode(),{'Origin':url,'Content-Type':'application/json'})
+              with u.urlopen(req,timeout=120) as r:
+                  result=json.load(r)
+              assert 'error' not in result,result
+              return result
+          text='海星实验室的开门时间是上午九点，房间编号为 K728。'
+          data=post(op='upload',name='demo.txt',raw=base64.b64encode(text.encode()).decode())
+          assert data['model']==os.environ['NT_MODEL'] and data['files']==[['demo.txt',1]]
+          for n,q in enumerate(['海星实验室的房间编号是什么？请原样写出编号。','它几点开门？'],1):
+              turns=post(op='ask',q=q)['turns']
+              question,answer,hits=turns[-1]
+              print(question,answer,hits,flush=True)
+              assert len(turns)==n and hits[0]['text']==text
+              assert ('K728' in answer if n==1 else ('九' in answer or '9' in answer)),answer
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                  print(q,answer,'\n',file=f)
+          assert len(post(op='state')['turns'])==2
+          assert not post(op='remove',name='demo.txt')['files']
+          PY
+          docker exec inference ollama ps
