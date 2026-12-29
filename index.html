@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NoteTrace · 笔记溯源</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#1c3541;font:16px/1.65 "Microsoft YaHei",sans-serif}
+main{max-width:960px;margin:auto;padding:25px 5% 72px}nav,.row,header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+nav{padding-bottom:18px;border-bottom:1px solid #d0dcd7}nav b{font:bold 23px Georgia;color:#13584e}small,footer{font-size:13px;color:#516664}
+h1{font-size:clamp(27px,5vw,38px);letter-spacing:-1px;margin:34px 0 8px}p{margin:6px 0 16px}button,input,textarea{font:inherit}
+button{cursor:pointer;padding:8px 15px;border:1px solid #b5cdc4;background:#fff;color:#125549;border-radius:8px}button:hover{background:#d9eee5}
+button:disabled{opacity:.5;cursor:default}button.primary{background:#105c50;color:white;border-color:#105c50}button.primary:hover{background:#0c493f}
+input,textarea{min-width:0;padding:12px 14px;border:1px solid #b5cdc4;border-radius:8px;background:white;color:#142f39}
+form{display:flex;gap:8px;margin:20px 0 10px}form input{flex:1}#chips button{background:transparent;font-size:14px;border:0;padding:4px 10px 4px 0;text-decoration:underline;text-underline-offset:4px}
+article{margin:14px 0;padding:18px 22px;background:white;border:1px solid #dce6e0;border-radius:12px;overflow-wrap:anywhere}
+article p{white-space:pre-wrap;margin:11px 0}article b{color:#145d51}h2{font-size:18px;margin:0}
+header{margin:26px 0 4px}textarea{width:100%;font-size:14px;margin:10px 0}footer{margin-top:27px}summary{cursor:pointer}#status{color:#125549}
+</style>
+<main>
+<nav><b>NoteTrace</b><small>本地检索　/　无须登录</small></nav>
+<h1>从笔记里找到原文</h1>
+<div class="row"><small id="info"></small><div><input type="file" id="files" multiple hidden accept=".txt,.md"><button id="load">导入笔记</button> <button id="reset">恢复示例</button></div></div>
+<form><input id="q" aria-label="搜索笔记" placeholder="输入关键词，中文至少连续两个字" maxlength="180"><button class="primary">检索</button></form>
+<div id="chips"></div>
+<header><h2 id="count"></h2><button id="copy">复制带出处的提问</button></header>
+<small role="status" id="status"></small>
+<section id="results"></section>
+<details id="detail"><summary>查看提问文本</summary><textarea aria-label="提问文本" id="context" readonly rows="8"></textarea></details>
+<footer>支持 UTF-8 编码的 .md 和 .txt，合计不超过 2 MB。导入会替换当前文档，刷新后恢复示例。检索分数仅用于排序。网页不会上传笔记，粘贴给外部模型前请检查隐私。</footer>
+</main>
+<script src="example.js"></script><script src="search.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let find, last;
+function add(parent,tag,text){
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+}
+function run(){
+  last=$("q").value.trim();
+  const hits=find(last);
+  $("results").replaceChildren();
+  $("count").textContent=hits.length?"相关段落 · "+hits.length:"暂无匹配段落";
+  $("status").textContent=hits.length?"":"请尝试原文中的关键词，例如“磁盘损坏”。";
+  $("context").value=NoteTrace.prompt(last,hits);
+  $("copy").disabled=!hits.length;
+  $("detail").hidden=!hits.length;
+  hits.forEach((h,i)=>{
+    const card=add($("results"),"article","");
+    add(card,"b","["+(i+1)+"] "+(h.title||h.name));
+    add(card,"p",h.body);
+    add(card,"small",h.name+" · 第 "+h.start+(h.start===h.end?"":"–"+h.end)+" 行　/　得分 "+h.score.toFixed(2)+"　/　命中 "+h.matched.join("、"));
+  });
+}
+function install(docs,example){
+  const parts=docs.flatMap(d=>NoteTrace.split(d.name,d.text));
+  if(!parts.length) throw Error("文件中没有可检索的正文。");
+  find=NoteTrace.build(parts);
+  $("info").textContent=(example?"课程示例":"本地笔记")+" · "+docs.length+" 份文档 · "+parts.length+" 个段落";
+  $("chips").hidden=!example;
+  $("q").value=example?"磁盘损坏后怎么恢复已提交的事务":"";
+  $("detail").open=false;run();
+}
+function demo(){install([{name:"course.md",text:window.sampleNotes}],true)}
+$("reset").onclick=demo;
+$("load").onclick=()=>$("files").click();
+$("files").onchange=async e=>{
+  const files=[...e.target.files];e.target.value="";
+  if(!files.length)return;
+  try {
+    if(files.some(f=>!/[.](txt|md)$/i.test(f.name)) || files.reduce((sum,f)=>sum+f.size,0)>2000000)throw Error("请选择合计不超过 2 MB 的 TXT 或 MD 文档。");
+    if(new Set(files.map(f=>f.name)).size!==files.length)throw Error("存在同名文档，请先重命名。");
+    const docs=await Promise.all(files.map(async f=>({name:f.name,text:new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer())})));
+    install(docs,false);
+  } catch(err){$("status").textContent="导入失败，保留原文档。"+err.message}
+};
+document.querySelector("form").onsubmit=e=>{e.preventDefault();run()};
+$("q").oninput=()=>{$("copy").disabled=true;$("detail").hidden=true;$("results").replaceChildren();$("count").textContent="按回车检索";$("status").textContent=""};
+for(const q of ["磁盘损坏","边界值测试","流水线","平均访存时间怎么算"]){
+  add($("chips"),"button",q).onclick=()=>{$("q").value=q;run()};
+}
+$("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText($("context").value);$("status").textContent="已复制，请核对原文后再发送。"}
+  catch{$("detail").open=true;$("context").select();$("status").textContent="请按 Ctrl+C 或使用系统复制。"}
+};
+demo();
+</script></html>
