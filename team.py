@@ -200,7 +200,7 @@ async def gateway(path:str,request:Request,response:Response):
             return access.issue(user)
         if path=='api/roles':
             return access.manage(user,data)
-        if not path.startswith('api/'):
+        if path!='api' and not path.startswith('api/'):
             raise HTTPException(404)
         access.allow(user,path,data.get('op'))
         if path=='api/stream':
