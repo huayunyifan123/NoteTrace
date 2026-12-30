@@ -1,5 +1,41 @@
 # NoteTrace · 本地知识库与可选 AI 问答
 
+[English](README.en.md) · [演示视频 MP4](demo.mp4) · [部署指南](TEAM.md) · [自动评测](https://github.com/huayunyifan123/NoteTrace/actions/workflows/semantic.yml)
+
+从笔记中查找能支持回答的原句。试问「图书馆闭馆后如何还书？」再对照借阅指南中的开放时间。
+
+## 先试哪种模式
+
+- **只想体验**　下载仓库并打开 `index.html`，使用内置示例，无需模型。
+- **想看检索、生成和复核**　在仓库目录运行以下 PowerShell 命令。需要 Docker Compose v2 和可用的模型下载网络。
+
+```powershell
+$env:USE_OLLAMA="1"
+docker compose --profile ai up -d --build --wait
+docker compose --profile ai exec ollama ollama pull qwen2.5:1.5b
+docker compose exec app cat /data/accounts.json
+```
+
+仅由本机管理员查看最后一条命令输出，勿粘贴到公开日志。打开 http://127.0.0.1:8765 ，用对应账号登录。上传借阅指南等文档，点「智能工作流」后提问。关闭服务用 `docker compose --profile ai down`，数据卷会保留。
+
+## 工作流架构
+
+![NoteTrace 从账号隔离、检索到草稿审校的架构](architecture.svg)
+
+NoteTrace 要求模型引用首条材料中的完整原句，以减少改写造成的事实偏差。 页面先显示流式草稿。模型复核与 MCP 依据检查都通过后，正文和引用分开展示。发现问题时先从首条证据中选取与问题匹配的句子，再做一次规则检查。无法找到合适原句或再次触发规则时拒答。模型请求遇到可恢复的超时、限流或部分服务故障，最多重试两次。取消请求或权限错误不会重试。
+
+## 如何看评测
+
+| 评测 | 规模 | 检查内容 |
+| --- | --- | --- |
+| [中文检索](zh108.json) | 24 段，96 个有答案问题，12 个无答案问题 | Hit@1、Hit@3、MRR@3、无答案返回空的数量 |
+| 旧版检索 | 36 题 | 作为独立对照，保留历史题目与计分方式 |
+| RAGAS 忠实度 | 3 道英文合成题 | 同轮分别评估草稿和最终正文，标明模型或摘录模式 |
+
+按 [语义检索指南](SEMANTIC.md) 准备权重，运行 `python semantic_zh.py`。按 [自动测试配置](.github/workflows/semantic.yml) 复现双账号、重试、生成和浏览器验证。中文题评测检索，不能用来推算生成忠实度。抽取原句仍可能答非所问，请核对来源。仅在可信本机使用，离线网页和 Docker 版的存储方式不同。
+
+## 单机版与开发说明
+
 保留原有离线网页。新版在本机导入 PDF、DOCX、Markdown 和 TXT，使用 SQLite 保存文档与对话，支持混合检索、原文定位、连续追问和可选的 OpenAI 兼容模型。默认无需密钥，仅返回检索摘录，不生成回答。
 
 ## 检索更新 · 同义词扩展
