@@ -33,3 +33,5 @@ test("boundary phrase only, not a partial match",()=>{
   assert.equal(find("临界点怎么挑").length,1);
   assert.equal(find("临界温度").length,0);
 });
+
+test('shared hybrid retrieval benchmark',()=>require('./evaluate.js'));

@@ -24,18 +24,20 @@ header{margin:26px 0 4px}textarea{width:100%;font-size:14px;margin:10px 0}footer
 <small role="status" id="status"></small>
 <section id="results"></section>
 <details id="detail"><summary>查看提问文本</summary><textarea aria-label="提问文本" id="context" readonly rows="8"></textarea></details>
-<footer>支持 UTF-8 编码的 .md 和 .txt，合计不超过 2 MB。导入会替换当前文档，刷新后恢复示例。检索分数仅用于排序。网页不会上传笔记，粘贴给外部模型前请检查隐私。</footer>
+<footer>支持 UTF-8 编码的 .md 和 .txt，合计不超过 2 MB。导入会替换当前文档，刷新后恢复示例。检索分数仅用于排序。<a href="RETRIEVAL.md">检索评测说明</a>网页不会上传笔记，粘贴给外部模型前请检查隐私。</footer>
 </main>
-<script src="example.js"></script><script src="search.js"></script>
+<script src="example.js"></script><script src="search.js"></script><script src="hybrid.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 let find, last;
+document.querySelector("form").insertAdjacentHTML("afterend",Hybrid.selector());
+$("ranking").onchange=run;
 function add(parent,tag,text){
   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
 }
 function run(){
   last=$("q").value.trim();
-  const hits=find(last);
+  const hits=find(last,3,$("ranking").value);
   $("results").replaceChildren();
   $("count").textContent=hits.length?"相关段落 · "+hits.length:"暂无匹配段落";
   $("status").textContent=hits.length?"":"请尝试原文中的关键词，例如“磁盘损坏”。";
@@ -46,13 +48,13 @@ function run(){
     const card=add($("results"),"article","");
     add(card,"b","["+(i+1)+"] "+(h.title||h.name));
     add(card,"p",h.body);
-    add(card,"small",h.name+" · 第 "+h.start+(h.start===h.end?"":"–"+h.end)+" 行　/　得分 "+h.score.toFixed(2)+"　/　命中 "+h.matched.join("、"));
+    add(card,"small",h.name+" · 第 "+h.start+(h.start===h.end?"":"–"+h.end)+" 行 · "+Hybrid.explain(h));
   });
 }
 function install(docs,example){
   const parts=docs.flatMap(d=>NoteTrace.split(d.name,d.text));
   if(!parts.length) throw Error("文件中没有可检索的正文。");
-  find=NoteTrace.build(parts);
+  find=Hybrid.build(NoteTrace,parts);
   $("info").textContent=(example?"课程示例":"本地笔记")+" · "+docs.length+" 份文档 · "+parts.length+" 个段落";
   $("chips").hidden=!example;
   $("q").value=example?"磁盘损坏后怎么恢复已提交的事务":"";
