@@ -11,7 +11,7 @@
 const $=id=>document.getElementById(id);
 function add(el,tag,text){let n=document.createElement(tag);n.textContent=text;el.append(n);return n}
 function render(s){
- $('mode').textContent=(s.model||'本地摘录')+'  /  '+(s.embed||'本地字频向量')+' + BM25';
+ $('mode').textContent=(s.model||'本地摘录')+'  /  '+(s.neural?'BGE + BM25 + RRF + 重排':(s.embed||'本地字频向量')+' + BM25');
  $('privacy').textContent=(s.embed?'导入的正文与检索词将发送至配置的向量服务。':'')+(s.model?'提问、近期对话和命中片段将发往配置的模型，请核对引用。':'当前仅显示原文摘录，未启用生成式回答。');
  $('docs').replaceChildren();$('chat').replaceChildren();
  for(let [name,count] of s.files){
@@ -20,7 +20,7 @@ function render(s){
  if(!s.turns.length)add($('chat'),'p',s.files.length?'试着问一个与资料相关的问题。展开引用可核对原文。':'先导入一份文档。可以用仓库里的 course.md 试问“磁盘损坏怎么办？”');
  for(let [q,a,refs] of s.turns){
  let card=add($('chat'),'article','');add(card,'strong',q);add(card,'p',a);
- refs.forEach((h,i)=>{let d=add(card,'details','');add(d,'summary','['+(i+1)+'] '+h.file+' · '+h.loc);add(d,'p',h.text);add(d,'small','BM25 '+h.bm25+'  /  余弦 '+h.cos)})}
+ refs.forEach((h,i)=>{let d=add(card,'details','');add(d,'summary','['+(i+1)+'] '+h.file+' · '+h.loc);add(d,'p',h.text);add(d,'small','BM25 '+h.bm25+'  /  余弦 '+h.cos+(h.logit==null?'':' / RRF '+h.rrf+' / 重排 '+h.logit))})}
 }
 async function run(data){
  document.querySelectorAll('button').forEach(b=>b.disabled=true);$('msg').textContent='正在处理…';

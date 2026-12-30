@@ -102,6 +102,12 @@ def chunks(name, raw):
 def rank(rows,query):
     if not rows:
         return []
+    if os.getenv("NT_NEURAL") == "1":
+        import semantic
+        hits=semantic.search(query,[r[1][:160]+" "+r[2] for r in rows])
+        return [dict(file=rows[h["id"]][0],loc=rows[h["id"]][1],text=rows[h["id"]][2],
+                     bm25=round(h["bm"],3),cos=round(h["cos"],3),
+                     rrf=round(h["rrf"],6),logit=round(h["logit"],4)) for h in hits]
     weights=query_weights(query)
     q=set(weights)
     vec=vectors([query])[0]
@@ -125,6 +131,8 @@ def rank(rows,query):
 
 
 def dispatch(data):
+    if os.getenv("NT_NEURAL")=="1" and EMBED:
+        raise ValueError("请在启用本地 BGE 前取消 NT_EMBED 配置")
     HOME.mkdir(parents=True,exist_ok=True)
     with closing(sqlite3.connect(HOME/"notes.sqlite")) as db, db:
         db.executescript("""
@@ -173,7 +181,7 @@ def dispatch(data):
             db.execute("INSERT INTO turns VALUES (?,?,?)",(q,answer,json.dumps(hits)))
         elif op!="state":
             raise ValueError("未知操作")
-        return dict(model=MODEL,embed=EMBED,files=db.execute("SELECT name,count(*) FROM notes GROUP BY name").fetchall(),
+        return dict(neural=os.getenv("NT_NEURAL")=="1",model=MODEL,embed=EMBED,files=db.execute("SELECT name,count(*) FROM notes GROUP BY name").fetchall(),
           turns=[[q,a,json.loads(refs)] for q,a,refs in db.execute("SELECT * FROM turns ORDER BY rowid DESC LIMIT 20")][::-1])
 
 
