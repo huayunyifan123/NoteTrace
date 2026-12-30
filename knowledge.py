@@ -61,6 +61,8 @@ def chunks(name, raw):
     if ext==".pdf":
         from pypdf import PdfReader
         doc = PdfReader(io.BytesIO(raw))
+        if doc.is_encrypted:
+            raise ValueError("请先解密 PDF")
         if len(doc.pages)>200:
             raise ValueError("PDF 超过 200 页")
         blocks = ((f"第 {i} 页",p.extract_text() or "") for i,p in enumerate(doc.pages,1))
@@ -176,6 +178,10 @@ def dispatch(data):
                 answer=model("chat/completions",dict(model=MODEL,messages=messages,stream=False))["choices"][0]["message"]["content"]
                 if not isinstance(answer,str) or not answer.strip():
                     raise ValueError("模型返回空答案")
+                from vector_store import audit
+                flags = audit(answer,[h["text"] for h in hits])
+                if flags:
+                    answer = "⚠ 请核对原文（"+"、".join(flags)+"）\n"+answer
             elif hits:
                 answer="本地摘录 [1]  "+hits[0]["text"]
             db.execute("INSERT INTO turns VALUES (?,?,?)",(q,answer,json.dumps(hits)))
